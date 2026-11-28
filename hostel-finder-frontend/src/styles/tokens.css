@@ -1,0 +1,58 @@
+:root {
+    /* Brand */
+    --color-primary: #1f3a5f;
+    --color-primary-hover: #162c4a;
+    --color-primary-soft: #e8eef5;
+    --color-accent: #d08a1e;
+    --color-accent-dark: #8f5a0a; /* accessible amber for text on white */
+
+    /* Surfaces */
+    --color-bg: #f6f5f1;
+    --color-surface: #ffffff;
+    --color-border: #dedbd3;
+    --color-border-strong: #c4c0b6;
+
+    /* Text */
+    --color-text: #1c2430;
+    --color-text-muted: #5b6574;
+    --color-text-on-primary: #ffffff;
+
+    /* Status */
+    --color-success: #2b7a4b;
+    --color-error: #b3382e;
+    --color-warning: #a8690c;
+
+    /* Radii */
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 14px;
+
+    /* Shadows (kept subtle) */
+    --shadow-sm: 0 1px 2px rgba(28, 36, 48, 0.06);
+    --shadow-md: 0 2px 8px rgba(28, 36, 48, 0.08);
+
+    /* Spacing scale */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+
+    /* Typography */
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --text-2xl: 1.75rem;
+    --leading-normal: 1.55;
+    --leading-tight: 1.25;
+
+    /* Layout */
+    --container-max: 1120px;
+    --navbar-height: 64px;
+}
