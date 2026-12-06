@@ -177,4 +177,22 @@ class AuthenticationIntegrationTest {
                 )
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void registrationAsAdminShouldReturn400() throws Exception {
+
+        mockMvc.perform(
+                        post("/users/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                {
+                                    "fullName": "Self Made Admin",
+                                    "email": "%s",
+                                    "password": "password123",
+                                    "role": "ADMIN"
+                                }
+                                """.formatted(uniqueEmail()))
+                )
+                .andExpect(status().isBadRequest());
+    }
 }

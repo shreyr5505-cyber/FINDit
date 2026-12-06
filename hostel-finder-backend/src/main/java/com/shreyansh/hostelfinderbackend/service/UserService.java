@@ -3,6 +3,7 @@ package com.shreyansh.hostelfinderbackend.service;
 import com.shreyansh.hostelfinderbackend.dto.LoginRequest;
 import com.shreyansh.hostelfinderbackend.dto.LoginResponse;
 import com.shreyansh.hostelfinderbackend.dto.RegisterRequest;
+import com.shreyansh.hostelfinderbackend.entity.Role;
 import com.shreyansh.hostelfinderbackend.entity.User;
 import com.shreyansh.hostelfinderbackend.exception.BadRequestException;
 import com.shreyansh.hostelfinderbackend.exception.ResourceNotFoundException;
@@ -21,6 +22,11 @@ public class UserService {
     private final JwtService jwtService;
 
     public User registerUser(RegisterRequest request) {
+        // ADMIN accounts are never created through public registration.
+        if (request.getRole() == Role.ADMIN) {
+            throw new BadRequestException("Admin accounts cannot be created through registration.");
+        }
+
         boolean emailExists = userRepository.findByEmail(request.getEmail()).isPresent();
 
         if (emailExists) {
