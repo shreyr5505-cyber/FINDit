@@ -192,4 +192,22 @@ class UserServiceTest {
         verify(jwtService, never())
                 .generateToken(anyString(), anyString());
     }
+
+    @Test
+    void registerUser_shouldRejectAdminRole() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFullName("Sneaky Admin");
+        request.setEmail("sneaky@example.com");
+        request.setPassword("password123");
+        request.setRole(Role.ADMIN);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> userService.registerUser(request)
+        );
+
+        verifyNoInteractions(userRepository);
+        verifyNoInteractions(passwordEncoder);
+    }
 }
