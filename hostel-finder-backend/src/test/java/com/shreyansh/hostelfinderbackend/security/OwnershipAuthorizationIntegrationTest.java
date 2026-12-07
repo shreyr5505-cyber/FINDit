@@ -1,5 +1,6 @@
 package com.shreyansh.hostelfinderbackend.security;
 
+import org.springframework.test.context.ActiveProfiles;
 import com.shreyansh.hostelfinderbackend.entity.Role;
 import com.shreyansh.hostelfinderbackend.entity.User;
 import com.shreyansh.hostelfinderbackend.repository.UserRepository;
@@ -16,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class OwnershipAuthorizationIntegrationTest {
 
