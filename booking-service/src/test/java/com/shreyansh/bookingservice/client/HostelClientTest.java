@@ -123,9 +123,13 @@ class HostelClientTest {
 
     @Test
     void getHostel_other4xx_isInvalidResponse() {
+        boolean contextRegistered = false;
         for (int status : new int[]{400, 401, 403}) {
-            server.removeContext("/hostels/");
+            if (contextRegistered) {
+                server.removeContext("/hostels/");
+            }
             respond(status, "application/json", "{}");
+            contextRegistered = true;
             assertThrows(HostelServiceInvalidResponseException.class, () -> client().getHostel(42L),
                     "HTTP " + status);
         }
