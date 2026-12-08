@@ -14,8 +14,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Stateless JWT security. Booking Service has no users, login or registration of its own: tokens
  * come from the Hostel Service. Only /health (and Boot's /error) is public; the student booking
- * endpoints need role STUDENT; everything else needs authentication (owner/admin endpoints get
- * their own rules in later stages).
+ * endpoints need role STUDENT; /owner/** needs role OWNER; everything else needs authentication
+ * (admin endpoints get their own rules in a later stage).
  */
 @Configuration
 public class SecurityConfig {
@@ -31,6 +31,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/bookings").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/bookings/**").hasRole("STUDENT")
+                        .requestMatchers(HttpMethod.PATCH, "/bookings/*/cancel").hasRole("STUDENT")
+                        .requestMatchers("/owner/**").hasRole("OWNER")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new ApiSecurityErrors.JsonAuthenticationEntryPoint())

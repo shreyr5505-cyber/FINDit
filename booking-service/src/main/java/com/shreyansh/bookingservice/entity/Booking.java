@@ -146,8 +146,23 @@ public class Booking {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
-    // Status transitions (accept / reject / cancel) arrive in later stages. These two setters
-    // exist so the status/active_flag pairing can be set together and exercised in tests.
+    /** Owner rejects a PENDING booking: no longer active, so the student may request again. */
+    public void reject(String decidedByEmail, String reason) {
+        this.status = BookingStatus.REJECTED;
+        this.activeFlag = null;
+        this.decidedByEmail = decidedByEmail;
+        this.decidedAt = LocalDateTime.now();
+        this.rejectReason = reason;
+    }
+
+    /** Student cancels a PENDING booking. */
+    public void cancel() {
+        this.status = BookingStatus.CANCELLED;
+        this.activeFlag = null;
+    }
+
+    // Accepting a booking arrives with room reservation in a later stage. These two setters
+    // exist so tests can set up a status/active_flag pair directly.
     public void setStatus(BookingStatus status) { this.status = status; }
     public void setActiveFlag(Integer activeFlag) { this.activeFlag = activeFlag; }
 }

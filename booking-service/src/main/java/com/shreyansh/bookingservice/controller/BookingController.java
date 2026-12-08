@@ -3,12 +3,12 @@ package com.shreyansh.bookingservice.controller;
 import com.shreyansh.bookingservice.dto.BookingResponse;
 import com.shreyansh.bookingservice.dto.CreateBookingRequest;
 import com.shreyansh.bookingservice.dto.PagedResponse;
-import com.shreyansh.bookingservice.exception.InvalidRequestException;
 import com.shreyansh.bookingservice.service.BookingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,8 +25,6 @@ import java.net.URI;
 @RestController
 @RequestMapping("/bookings")
 public class BookingController {
-
-    static final int MAX_PAGE_SIZE = 50;
 
     private final BookingService bookingService;
 
@@ -49,17 +47,17 @@ public class BookingController {
             @RequestParam(defaultValue = "10") int size,
             Authentication authentication) {
 
-        if (page < 0) {
-            throw new InvalidRequestException("page must be 0 or greater.");
-        }
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new InvalidRequestException("size must be between 1 and " + MAX_PAGE_SIZE + ".");
-        }
+        Pagination.validate(page, size);
         return bookingService.getMyBookings(authentication.getName(), page, size);
     }
 
     @GetMapping("/{id}")
     public BookingResponse getMyBooking(@PathVariable Long id, Authentication authentication) {
         return bookingService.getMyBooking(authentication.getName(), id);
+    }
+
+    @PatchMapping("/{id}/cancel")
+    public BookingResponse cancelMyBooking(@PathVariable Long id, Authentication authentication) {
+        return bookingService.cancelMyBooking(authentication.getName(), id);
     }
 }
