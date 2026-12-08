@@ -5,9 +5,12 @@ import com.shreyansh.bookingservice.client.HostelSummary;
 import com.shreyansh.bookingservice.dto.BookingResponse;
 import com.shreyansh.bookingservice.dto.CreateBookingRequest;
 import com.shreyansh.bookingservice.dto.PagedResponse;
+import com.shreyansh.bookingservice.dto.OwnerBookingResponse;
 import com.shreyansh.bookingservice.entity.Booking;
+import com.shreyansh.bookingservice.entity.BookingStatus;
 import com.shreyansh.bookingservice.exception.BookingNotFoundException;
 import com.shreyansh.bookingservice.exception.DuplicateBookingException;
+import com.shreyansh.bookingservice.exception.InvalidBookingStateException;
 import com.shreyansh.bookingservice.repository.BookingRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -15,9 +18,16 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
 
 @Service
 public class BookingService {
+
+    /** Newest first; the id breaks ties between bookings created in the same instant. */
+    static final Sort NEWEST_FIRST =
+            Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
 
     private final BookingRepository bookingRepository;
     private final HostelClient hostelClient;
@@ -46,7 +56,7 @@ public class BookingService {
             throw new DuplicateBookingException();
         }
 
-        Booking booking = Booking.createPending(studentEmail, hostel, normalizeNotes(request.notes()));
+        Booking booking = Booking.createPending(studentEmail, hostel, trimToNull(request.notes()));
 
         try {
             return BookingResponse.from(bookingRepository.saveAndFlush(booking));
@@ -61,8 +71,7 @@ public class BookingService {
     }
 
     public PagedResponse<BookingResponse> getMyBookings(String studentEmail, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size,
-                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Pageable pageable = PageRequest.of(page, size, NEWEST_FIRST);
         Page<BookingResponse> result = bookingRepository
                 .findByStudentEmail(studentEmail, pageable)
                 .map(BookingResponse::from);
@@ -76,11 +85,54 @@ public class BookingService {
                 .orElseThrow(BookingNotFoundException::new);
     }
 
-    private static String normalizeNotes(String notes) {
-        if (notes == null) {
+    /**
+     * A student cancels their own PENDING booking. The row is locked for the duration of the
+     * transaction, so a concurrent owner rejection and this cancellation cannot both win: the
+     * second one sees the new status and gets a 409. Another student's booking is a 404.
+     */
+    @Transactional
+    public BookingResponse cancelMyBooking(String studentEmail, Long id) {
+        Booking booking = bookingRepository.findByIdAndStudentEmailForUpdate(id, studentEmail)
+                .orElseThrow(BookingNotFoundException::new);
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new InvalidBookingStateException(
+                    "Only PENDING bookings can be cancelled (current status: " + booking.getStatus() + ").");
+        }
+
+        booking.cancel();
+        return BookingResponse.from(bookingRepository.saveAndFlush(booking));
+    }
+
+    /**
+     * An owner rejects a PENDING booking. The caller has already established, through the Hostel
+     * Service, which hostels this owner owns; a booking for any other hostel is a 404 so owners
+     * cannot probe each other's bookings. Same locking as {@link #cancelMyBooking}.
+     */
+    @Transactional
+    public OwnerBookingResponse rejectOwnedBooking(Long id, String ownerEmail,
+                                                   Set<Long> ownedHostelIds, String reason) {
+        if (ownedHostelIds.isEmpty()) {
+            throw new BookingNotFoundException();
+        }
+
+        Booking booking = bookingRepository.findByIdAndHostelIdInForUpdate(id, ownedHostelIds)
+                .orElseThrow(BookingNotFoundException::new);
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new InvalidBookingStateException(
+                    "Only PENDING bookings can be rejected (current status: " + booking.getStatus() + ").");
+        }
+
+        booking.reject(ownerEmail, trimToNull(reason));
+        return OwnerBookingResponse.from(bookingRepository.saveAndFlush(booking));
+    }
+
+    private static String trimToNull(String text) {
+        if (text == null) {
             return null;
         }
-        String trimmed = notes.trim();
+        String trimmed = text.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 }

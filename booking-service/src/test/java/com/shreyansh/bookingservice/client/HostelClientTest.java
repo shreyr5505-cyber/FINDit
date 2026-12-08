@@ -15,6 +15,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -193,5 +194,95 @@ class HostelClientTest {
         HostelClient client = clientFor(closedPort, Duration.ofMillis(500), Duration.ofMillis(400));
 
         assertThrows(HostelServiceUnavailableException.class, () -> client.getHostel(42L));
+    }
+
+    // ── getOwnedHostelIds (GET /hostels/my) ───────────────────────────────────
+
+    // A JSON array of full HostelResponse objects, as the Hostel Service returns it.
+    private static final String MY_HOSTELS_JSON = """
+            [
+              {"id": 3, "name": "North Block", "city": "Bhopal", "rentPerMonth": 5000.0,
+               "genderPreference": "MALE", "totalRooms": 8, "availableRooms": 2, "ownerId": 7},
+              {"id": 4, "name": "South Block", "city": "Indore", "rentPerMonth": 7000.0,
+               "genderPreference": "FEMALE", "totalRooms": 6, "availableRooms": 6, "ownerId": 7}
+            ]
+            """;
+
+    @Test
+    void getOwnedHostelIds_returnsIdsAndForwardsTheCallersToken() {
+        respond(200, "application/json", MY_HOSTELS_JSON);
+
+        Set<Long> ids = client().getOwnedHostelIds("Bearer the.callers.token");
+
+        assertEquals(Set.of(3L, 4L), ids);
+        assertEquals("GET", lastMethod.get());
+        assertEquals("/hostels/my", lastPath.get());
+        assertEquals("Bearer the.callers.token", lastAuthorization.get());
+    }
+
+    @Test
+    void getOwnedHostelIds_emptyArray_isEmptySet() {
+        respond(200, "application/json", "[]");
+
+        assertEquals(Set.of(), client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_tokenRejectedByHostelService_isInvalidResponse() {
+        respond(401, "application/json", "{}");
+
+        assertThrows(HostelServiceInvalidResponseException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_404_isInvalidResponse() {
+        respond(404, "application/json", "{}");
+
+        assertThrows(HostelServiceInvalidResponseException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_5xx_isUnavailable() {
+        respond(500, "application/json", "{}");
+
+        assertThrows(HostelServiceUnavailableException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_bodyThatIsNotAnArray_isInvalidResponse() {
+        respond(200, "application/json", "{\"content\": []}");
+
+        assertThrows(HostelServiceInvalidResponseException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_entryWithoutId_isInvalidResponse() {
+        respond(200, "application/json", "[{\"name\": \"No id\"}]");
+
+        assertThrows(HostelServiceInvalidResponseException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_readTimeout_isUnavailable() {
+        server.createContext("/hostels/", exchange -> {
+            try {
+                Thread.sleep(2_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+
+        assertThrows(HostelServiceUnavailableException.class, () -> client().getOwnedHostelIds("Bearer t"));
+    }
+
+    @Test
+    void getOwnedHostelIds_connectionRefused_isUnavailable() {
+        int closedPort = server.getAddress().getPort();
+        server.stop(0);
+
+        HostelClient client = clientFor(closedPort, Duration.ofMillis(500), Duration.ofMillis(400));
+
+        assertThrows(HostelServiceUnavailableException.class, () -> client.getOwnedHostelIds("Bearer t"));
     }
 }
