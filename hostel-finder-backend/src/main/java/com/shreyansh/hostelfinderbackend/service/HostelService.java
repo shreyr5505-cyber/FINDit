@@ -34,7 +34,7 @@ public class HostelService {
     private final FavoriteRepository favoriteRepository;
     private final UserRepository     userRepository;     // ← added
     private final RoomReservationRepository reservationRepository;
-
+    private final RoomReservationRepository roomReservationRepository;
     private static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "name", "rentPerMonth", "city", "availableRooms", "totalRooms"
     );
@@ -146,8 +146,20 @@ public class HostelService {
 
     @Transactional
     public void deleteHostel(Long id, String ownerEmail) {
-        Hostel hostel = findOrThrow(id);
+        Hostel hostel = hostelRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Hostel not found with id: " + id));
+
         enforceOwnership(hostel, ownerEmail);
+
+        long activeReservations = roomReservationRepository
+                .countByHostelIdAndStatus(id, ReservationStatus.RESERVED);
+
+        if (activeReservations > 0) {
+            throw new BadRequestException(
+                    "Cannot delete hostel while confirmed bookings exist.");
+        }
+
         reviewRepository.deleteByHostelId(id);
         favoriteRepository.deleteByHostelId(id);
         hostelRepository.delete(hostel);

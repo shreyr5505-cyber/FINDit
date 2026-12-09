@@ -335,7 +335,7 @@ class HostelServiceTest {
         User owner = createOwner();
         Hostel hostel = createHostel(owner);
 
-        when(hostelRepository.findById(1L))
+        when(hostelRepository.findByIdForUpdate(1L))
                 .thenReturn(Optional.of(hostel));
 
         hostelService.deleteHostel(1L, "owner@test.com");
