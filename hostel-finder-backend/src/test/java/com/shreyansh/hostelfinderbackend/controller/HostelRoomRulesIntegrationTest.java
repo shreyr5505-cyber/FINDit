@@ -16,7 +16,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 /**
  * Owners set capacity only. availableRooms is derived from totalRooms and the rooms held by
  * confirmed bookings, and anything an owner sends for it is ignored.
@@ -153,5 +154,33 @@ class HostelRoomRulesIntegrationTest {
                 .andExpect(jsonPath("$.availableRooms").value(0));
         update(id, hostelJson(0, ""))
                 .andExpect(status().isBadRequest());
+    }
+
+
+    @Test
+    void delete_cannotDeleteHostelWithConfirmedReservations() throws Exception {
+        Long id = createHostel(5, "");
+        roomReservationService.reserve(id, 80_001L, 1);
+
+        mockMvc.perform(delete("/hostels/" + id)
+                        .header("Authorization", ownerToken()))
+                .andExpect(status().isBadRequest());
+
+        // Hostel must still exist.
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                        "/hostels/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableRooms").value(4));
+    }
+
+    @Test
+    void delete_allowsDeletionWhenReservationsAreReleased() throws Exception {
+        Long id = createHostel(5, "");
+        roomReservationService.reserve(id, 80_002L, 1);
+        roomReservationService.release(id, 80_002L, 1);
+
+        mockMvc.perform(delete("/hostels/" + id)
+                        .header("Authorization", ownerToken()))
+                .andExpect(status().isNoContent());
     }
 }
