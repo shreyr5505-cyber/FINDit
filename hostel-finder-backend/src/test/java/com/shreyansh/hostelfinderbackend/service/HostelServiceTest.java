@@ -5,6 +5,7 @@ import com.shreyansh.hostelfinderbackend.dto.HostelResponse;
 import com.shreyansh.hostelfinderbackend.dto.PagedResponse;
 import com.shreyansh.hostelfinderbackend.entity.GenderPreference;
 import com.shreyansh.hostelfinderbackend.entity.Hostel;
+import com.shreyansh.hostelfinderbackend.entity.ReservationStatus;
 import com.shreyansh.hostelfinderbackend.entity.Role;
 import com.shreyansh.hostelfinderbackend.entity.User;
 import com.shreyansh.hostelfinderbackend.exception.BadRequestException;
@@ -12,6 +13,7 @@ import com.shreyansh.hostelfinderbackend.exception.ResourceNotFoundException;
 import com.shreyansh.hostelfinderbackend.repository.FavoriteRepository;
 import com.shreyansh.hostelfinderbackend.repository.HostelRepository;
 import com.shreyansh.hostelfinderbackend.repository.ReviewRepository;
+import com.shreyansh.hostelfinderbackend.repository.RoomReservationRepository;
 import com.shreyansh.hostelfinderbackend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +47,9 @@ class HostelServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private RoomReservationRepository reservationRepository;
+
     @InjectMocks
     private HostelService hostelService;
 
@@ -72,7 +77,6 @@ class HostelServiceTest {
         request.setContactPhone("9876543210");
         request.setContactEmail("owner@test.com");
         request.setTotalRooms(10);
-        request.setAvailableRooms(5);
 
         return request;
     }
@@ -125,19 +129,23 @@ class HostelServiceTest {
     }
 
     @Test
-    void createHostel_shouldRejectInvalidRoomCount() {
+    void createHostel_shouldStartWithAllRoomsAvailable() {
 
+        User owner = createOwner();
         HostelRequest request = createRequest();
-        request.setTotalRooms(5);
-        request.setAvailableRooms(10);
+        request.setTotalRooms(12);
 
-        assertThrows(
-                BadRequestException.class,
-                () -> hostelService.createHostel(request, "owner@test.com")
-        );
+        when(userRepository.findByEmail("owner@test.com"))
+                .thenReturn(Optional.of(owner));
 
-        verify(userRepository, never()).findByEmail(anyString());
-        verify(hostelRepository, never()).save(any(Hostel.class));
+        when(hostelRepository.save(any(Hostel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        HostelResponse result =
+                hostelService.createHostel(request, "owner@test.com");
+
+        assertEquals(12, result.getTotalRooms());
+        assertEquals(12, result.getAvailableRooms());
     }
 
     @Test
@@ -197,7 +205,7 @@ class HostelServiceTest {
         User actualOwner = createOwner();
         Hostel hostel = createHostel(actualOwner);
 
-        when(hostelRepository.findById(1L))
+        when(hostelRepository.findByIdForUpdate(1L))
                 .thenReturn(Optional.of(hostel));
 
         HostelRequest request = createRequest();
@@ -224,7 +232,7 @@ class HostelServiceTest {
         request.setName("Updated Hostel");
         request.setRentPerMonth(9000.0);
 
-        when(hostelRepository.findById(1L))
+        when(hostelRepository.findByIdForUpdate(1L))
                 .thenReturn(Optional.of(hostel));
 
         when(hostelRepository.save(any(Hostel.class)))
@@ -242,6 +250,83 @@ class HostelServiceTest {
         assertEquals(9000.0, result.getRentPerMonth());
 
         verify(hostelRepository).save(hostel);
+    }
+
+    @Test
+    void updateHostel_shouldRejectTotalRoomsBelowReservedRooms() {
+
+        User owner = createOwner();
+        Hostel hostel = createHostel(owner);
+        HostelRequest request = createRequest();
+        request.setTotalRooms(3);
+
+        when(hostelRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(hostel));
+        when(reservationRepository.countByHostelIdAndStatus(1L, ReservationStatus.RESERVED))
+                .thenReturn(4L);
+
+        assertThrows(
+                BadRequestException.class,
+                () -> hostelService.updateHostel(1L, request, "owner@test.com")
+        );
+
+        verify(hostelRepository, never()).save(any(Hostel.class));
+    }
+
+    @Test
+    void updateHostel_shouldDeriveAvailableRoomsFromTotalAndReserved() {
+
+        User owner = createOwner();
+        Hostel hostel = createHostel(owner);
+        HostelRequest request = createRequest();
+        request.setTotalRooms(20);
+
+        when(hostelRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(hostel));
+        when(reservationRepository.countByHostelIdAndStatus(1L, ReservationStatus.RESERVED))
+                .thenReturn(4L);
+        when(hostelRepository.save(any(Hostel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        HostelResponse result =
+                hostelService.updateHostel(1L, request, "owner@test.com");
+
+        assertEquals(20, result.getTotalRooms());
+        assertEquals(16, result.getAvailableRooms());
+    }
+
+    @Test
+    void updateHostel_shouldAllowTotalRoomsEqualToReservedRooms() {
+
+        User owner = createOwner();
+        Hostel hostel = createHostel(owner);
+        HostelRequest request = createRequest();
+        request.setTotalRooms(4);
+
+        when(hostelRepository.findByIdForUpdate(1L))
+                .thenReturn(Optional.of(hostel));
+        when(reservationRepository.countByHostelIdAndStatus(1L, ReservationStatus.RESERVED))
+                .thenReturn(4L);
+        when(hostelRepository.save(any(Hostel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        HostelResponse result =
+                hostelService.updateHostel(1L, request, "owner@test.com");
+
+        assertEquals(4, result.getTotalRooms());
+        assertEquals(0, result.getAvailableRooms());
+    }
+
+    @Test
+    void updateHostel_shouldThrowWhenHostelDoesNotExist() {
+
+        when(hostelRepository.findByIdForUpdate(99L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> hostelService.updateHostel(99L, createRequest(), "owner@test.com")
+        );
     }
 
     @Test

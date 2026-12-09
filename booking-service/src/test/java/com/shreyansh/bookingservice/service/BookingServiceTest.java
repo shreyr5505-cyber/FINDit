@@ -1,6 +1,7 @@
 package com.shreyansh.bookingservice.service;
 
 import com.shreyansh.bookingservice.client.HostelClient;
+import com.shreyansh.bookingservice.client.RoomReservationClient;
 import com.shreyansh.bookingservice.client.HostelSummary;
 import com.shreyansh.bookingservice.dto.BookingResponse;
 import com.shreyansh.bookingservice.dto.CreateBookingRequest;
@@ -45,6 +46,12 @@ class BookingServiceTest {
 
     @Mock
     private HostelClient hostelClient;
+
+    @Mock
+    private BookingTransitions transitions;
+
+    @Mock
+    private RoomReservationClient roomClient;
 
     @InjectMocks
     private BookingService bookingService;
@@ -169,5 +176,47 @@ class BookingServiceTest {
         when(bookingRepository.findByIdAndStudentEmail(9L, STUDENT)).thenReturn(Optional.empty());
 
         assertThrows(BookingNotFoundException.class, () -> bookingService.getMyBooking(STUDENT, 9L));
+    }
+
+    // ── cancelMyBooking (orchestration; the status rules are in BookingTransitionServiceTest) ──
+
+    private BookingTransitions.CancelOutcome cancelled(boolean releaseNeeded) {
+        BookingResponse booking = new BookingResponse(
+                5L, 7L, "Sunrise Hostel", "Bhopal", 6500.0, null, BookingStatus.CANCELLED, null, null, null, null);
+        return new BookingTransitions.CancelOutcome(booking, releaseNeeded, 7L, 2);
+    }
+
+    @Test
+    void cancelMyBooking_pending_makesNoCallToTheHostelService() {
+        when(transitions.cancel(STUDENT, 5L)).thenReturn(cancelled(false));
+
+        BookingResponse response = bookingService.cancelMyBooking(STUDENT, 5L);
+
+        assertEquals(BookingStatus.CANCELLED, response.status());
+        org.mockito.Mockito.verifyNoInteractions(roomClient);
+        verify(transitions, never()).markRoomReleased(any());
+    }
+
+    @Test
+    void cancelMyBooking_confirmed_releasesTheRoomOnceAndRecordsIt() {
+        when(transitions.cancel(STUDENT, 5L)).thenReturn(cancelled(true));
+
+        BookingResponse response = bookingService.cancelMyBooking(STUDENT, 5L);
+
+        assertEquals(BookingStatus.CANCELLED, response.status());
+        verify(roomClient).release(7L, 5L, 2);
+        verify(transitions).markRoomReleased(5L);
+    }
+
+    @Test
+    void cancelMyBooking_whenTheReleaseFails_stillCancelsAndLeavesTheReleaseForRecovery() {
+        when(transitions.cancel(STUDENT, 5L)).thenReturn(cancelled(true));
+        org.mockito.Mockito.doThrow(new HostelServiceUnavailableException("down"))
+                .when(roomClient).release(any(), any(), any(Integer.class));
+
+        BookingResponse response = bookingService.cancelMyBooking(STUDENT, 5L);
+
+        assertEquals(BookingStatus.CANCELLED, response.status());
+        verify(transitions, never()).markRoomReleased(any());
     }
 }

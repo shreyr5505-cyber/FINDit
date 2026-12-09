@@ -2,28 +2,31 @@ package com.shreyansh.bookingservice.service;
 
 import com.shreyansh.bookingservice.client.HostelClient;
 import com.shreyansh.bookingservice.client.HostelSummary;
+import com.shreyansh.bookingservice.client.RoomReservationClient;
 import com.shreyansh.bookingservice.dto.BookingResponse;
 import com.shreyansh.bookingservice.dto.CreateBookingRequest;
 import com.shreyansh.bookingservice.dto.PagedResponse;
-import com.shreyansh.bookingservice.dto.OwnerBookingResponse;
 import com.shreyansh.bookingservice.entity.Booking;
-import com.shreyansh.bookingservice.entity.BookingStatus;
 import com.shreyansh.bookingservice.exception.BookingNotFoundException;
 import com.shreyansh.bookingservice.exception.DuplicateBookingException;
-import com.shreyansh.bookingservice.exception.InvalidBookingStateException;
 import com.shreyansh.bookingservice.repository.BookingRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Set;
-
+/**
+ * Student-side booking operations. Not transactional on purpose: the calls to the Hostel Service
+ * must not hold a database connection, and each database step is its own short transaction.
+ */
 @Service
 public class BookingService {
+
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
 
     /** Newest first; the id breaks ties between bookings created in the same instant. */
     static final Sort NEWEST_FIRST =
@@ -31,18 +34,22 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final HostelClient hostelClient;
+    private final BookingTransitions transitions;
+    private final RoomReservationClient roomClient;
 
-    public BookingService(BookingRepository bookingRepository, HostelClient hostelClient) {
+    public BookingService(BookingRepository bookingRepository,
+                          HostelClient hostelClient,
+                          BookingTransitions transitions,
+                          RoomReservationClient roomClient) {
         this.bookingRepository = bookingRepository;
         this.hostelClient = hostelClient;
+        this.transitions = transitions;
+        this.roomClient = roomClient;
     }
 
     /**
-     * Creates a PENDING booking for the given student.
-     *
-     * <p>Not transactional on purpose: the HTTP call to the Hostel Service must not hold a database
-     * connection, and the single save below is its own transaction. The hostel snapshot always comes
-     * from the Hostel Service response; if that call fails, nothing is saved.
+     * Creates a PENDING booking for the given student. The hostel snapshot always comes from the
+     * Hostel Service response; if that call fails, nothing is saved.
      *
      * <p>Duplicates are rejected twice: a friendly pre-check, and the database's unique constraint,
      * which is what actually makes two simultaneous requests safe.
@@ -86,46 +93,25 @@ public class BookingService {
     }
 
     /**
-     * A student cancels their own PENDING booking. The row is locked for the duration of the
-     * transaction, so a concurrent owner rejection and this cancellation cannot both win: the
-     * second one sees the new status and gets a 409. Another student's booking is a 404.
+     * Cancels the student's own PENDING or CONFIRMED booking. For a CONFIRMED booking the booking
+     * is cancelled first and the room is then given back; if the Hostel Service cannot be reached
+     * the cancellation still stands and the release is retried by recovery (the Hostel Service
+     * returns a room at most once per booking attempt, however often this is retried).
      */
-    @Transactional
     public BookingResponse cancelMyBooking(String studentEmail, Long id) {
-        Booking booking = bookingRepository.findByIdAndStudentEmailForUpdate(id, studentEmail)
-                .orElseThrow(BookingNotFoundException::new);
+        BookingTransitions.CancelOutcome outcome = transitions.cancel(studentEmail, id);
 
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new InvalidBookingStateException(
-                    "Only PENDING bookings can be cancelled (current status: " + booking.getStatus() + ").");
+        if (outcome.releaseNeeded()) {
+            Long bookingId = outcome.booking().id();
+            try {
+                roomClient.release(outcome.hostelId(), bookingId, outcome.attempt());
+                transitions.markRoomReleased(bookingId);
+            } catch (RuntimeException e) {
+                log.warn("Room release for cancelled booking {} is still pending and will be retried: {}",
+                        bookingId, e.getClass().getSimpleName());
+            }
         }
-
-        booking.cancel();
-        return BookingResponse.from(bookingRepository.saveAndFlush(booking));
-    }
-
-    /**
-     * An owner rejects a PENDING booking. The caller has already established, through the Hostel
-     * Service, which hostels this owner owns; a booking for any other hostel is a 404 so owners
-     * cannot probe each other's bookings. Same locking as {@link #cancelMyBooking}.
-     */
-    @Transactional
-    public OwnerBookingResponse rejectOwnedBooking(Long id, String ownerEmail,
-                                                   Set<Long> ownedHostelIds, String reason) {
-        if (ownedHostelIds.isEmpty()) {
-            throw new BookingNotFoundException();
-        }
-
-        Booking booking = bookingRepository.findByIdAndHostelIdInForUpdate(id, ownedHostelIds)
-                .orElseThrow(BookingNotFoundException::new);
-
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new InvalidBookingStateException(
-                    "Only PENDING bookings can be rejected (current status: " + booking.getStatus() + ").");
-        }
-
-        booking.reject(ownerEmail, trimToNull(reason));
-        return OwnerBookingResponse.from(bookingRepository.saveAndFlush(booking));
+        return outcome.booking();
     }
 
     private static String trimToNull(String text) {
