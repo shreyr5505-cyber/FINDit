@@ -5,12 +5,14 @@ import com.shreyansh.hostelfinderbackend.dto.HostelResponse;
 import com.shreyansh.hostelfinderbackend.dto.PagedResponse;
 import com.shreyansh.hostelfinderbackend.entity.GenderPreference;
 import com.shreyansh.hostelfinderbackend.entity.Hostel;
+import com.shreyansh.hostelfinderbackend.entity.ReservationStatus;
 import com.shreyansh.hostelfinderbackend.entity.User;
 import com.shreyansh.hostelfinderbackend.exception.BadRequestException;
 import com.shreyansh.hostelfinderbackend.exception.ResourceNotFoundException;
 import com.shreyansh.hostelfinderbackend.repository.FavoriteRepository;
 import com.shreyansh.hostelfinderbackend.repository.HostelRepository;
 import com.shreyansh.hostelfinderbackend.repository.ReviewRepository;
+import com.shreyansh.hostelfinderbackend.repository.RoomReservationRepository;
 import com.shreyansh.hostelfinderbackend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -31,6 +33,7 @@ public class HostelService {
     private final ReviewRepository   reviewRepository;
     private final FavoriteRepository favoriteRepository;
     private final UserRepository     userRepository;     // ← added
+    private final RoomReservationRepository reservationRepository;
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "name", "rentPerMonth", "city", "availableRooms", "totalRooms"
@@ -43,8 +46,6 @@ public class HostelService {
     // Now: resolve ownerEmail → User entity, set hostel.setOwner(owner)
     // Mirrors the pattern already used by ReviewService and FavoriteService.
     public HostelResponse createHostel(HostelRequest request, String ownerEmail) {
-        validateRoomCounts(request);
-
         User owner = findUserOrThrow(ownerEmail);
 
         Hostel hostel = mapToEntity(request);
@@ -109,9 +110,20 @@ public class HostelService {
 
     @Transactional
     public HostelResponse updateHostel(Long id, HostelRequest request, String ownerEmail) {
-        validateRoomCounts(request);
-        Hostel hostel = findOrThrow(id);
+        // Lock the hostel row so a room reservation cannot slip in between the count and the update.
+        Hostel hostel = hostelRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Hostel not found with id: " + id));
         enforceOwnership(hostel, ownerEmail);
+
+        // Owners set the capacity only; availableRooms is derived from it and the rooms that
+        // confirmed bookings hold, and is never taken from the request.
+        long reserved = reservationRepository.countByHostelIdAndStatus(id, ReservationStatus.RESERVED);
+        if (request.getTotalRooms() < reserved) {
+            throw new BadRequestException(
+                    "Total rooms (" + request.getTotalRooms() + ") cannot be less than the "
+                            + reserved + " room(s) held by confirmed bookings.");
+        }
 
         hostel.setName(request.getName());
         hostel.setDescription(request.getDescription());
@@ -124,7 +136,7 @@ public class HostelService {
         hostel.setContactPhone(request.getContactPhone());
         hostel.setContactEmail(request.getContactEmail());
         hostel.setTotalRooms(request.getTotalRooms());
-        hostel.setAvailableRooms(request.getAvailableRooms());
+        hostel.setAvailableRooms(request.getTotalRooms() - (int) reserved);
         // owner is NOT updated — ownership cannot be transferred via an update call
 
         return HostelResponse.from(hostelRepository.save(hostel));
@@ -142,14 +154,6 @@ public class HostelService {
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
-
-    private void validateRoomCounts(HostelRequest request) {
-        if (request.getAvailableRooms() > request.getTotalRooms()) {
-            throw new BadRequestException(
-                    "Available rooms (" + request.getAvailableRooms() +
-                            ") cannot exceed total rooms (" + request.getTotalRooms() + ").");
-        }
-    }
 
     private Hostel findOrThrow(Long id) {
         return hostelRepository.findById(id)
@@ -192,7 +196,8 @@ public class HostelService {
         hostel.setContactPhone(request.getContactPhone());
         hostel.setContactEmail(request.getContactEmail());
         hostel.setTotalRooms(request.getTotalRooms());
-        hostel.setAvailableRooms(request.getAvailableRooms());
+        // A new hostel has no reservations, so every room is available.
+        hostel.setAvailableRooms(request.getTotalRooms());
         // owner is NOT set here — set explicitly in createHostel() after resolution
         return hostel;
     }

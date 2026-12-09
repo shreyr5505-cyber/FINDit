@@ -343,7 +343,6 @@ class HostelControllerTest {
         request.setContactPhone("9876543210");
         request.setContactEmail("owner@test.com");
         request.setTotalRooms(10);
-        request.setAvailableRooms(5);
 
         return request;
     }

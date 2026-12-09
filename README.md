@@ -82,6 +82,7 @@ DB_URL=jdbc:mysql://localhost:3306/hostelfinder
 DB_USERNAME=root
 DB_PASSWORD=your_database_password
 JWT_SECRET=your_secure_jwt_secret
+SERVICE_TOKEN_SECRET=another_long_random_secret_different_from_jwt_secret
 JWT_EXPIRATION=86400000
 ```
 

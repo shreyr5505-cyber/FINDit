@@ -74,7 +74,8 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, "Resource not found.", null);
     }
 
-    @ExceptionHandler({DuplicateBookingException.class, InvalidBookingStateException.class})
+    @ExceptionHandler({DuplicateBookingException.class, InvalidBookingStateException.class,
+            NoRoomsAvailableException.class})
     public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), null);
     }

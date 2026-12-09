@@ -155,14 +155,50 @@ public class Booking {
         this.rejectReason = reason;
     }
 
-    /** Student cancels a PENDING booking. */
+    /**
+     * Student cancels the booking. If it was CONFIRMED a room is held for it, so the release is
+     * recorded as still to do until the Hostel Service has confirmed it.
+     */
     public void cancel() {
+        boolean holdsRoom = (this.status == BookingStatus.CONFIRMED);
         this.status = BookingStatus.CANCELLED;
         this.activeFlag = null;
+        this.releasePending = holdsRoom;
     }
 
-    // Accepting a booking arrives with room reservation in a later stage. These two setters
-    // exist so tests can set up a status/active_flag pair directly.
+    /** True while an owner's acceptance is waiting for the Hostel Service's answer. */
+    public boolean isAcceptInProgress() {
+        return acceptStartedAt != null;
+    }
+
+    /** Starts a new acceptance attempt; the attempt number identifies it to the Hostel Service. */
+    public void beginAccept() {
+        this.acceptAttempt = this.acceptAttempt + 1;
+        this.acceptStartedAt = LocalDateTime.now();
+    }
+
+    /** The Hostel Service reserved a room: the booking is confirmed (and stays active). */
+    public void confirm(String decidedByEmail) {
+        this.status = BookingStatus.CONFIRMED;
+        this.decidedByEmail = decidedByEmail;
+        this.decidedAt = LocalDateTime.now();
+        this.acceptStartedAt = null;
+    }
+
+    /** Gives up the current acceptance attempt; the booking stays PENDING. */
+    public void clearAcceptMarker() {
+        this.acceptStartedAt = null;
+    }
+
+    /** The Hostel Service confirmed the room of a cancelled booking is back. */
+    public void markRoomReleased() {
+        this.releasePending = false;
+    }
+
+    // These setters exist so tests can set up bookings in a given state directly.
     public void setStatus(BookingStatus status) { this.status = status; }
+    public void setAcceptStartedAt(LocalDateTime acceptStartedAt) { this.acceptStartedAt = acceptStartedAt; }
+    public void setAcceptAttempt(int acceptAttempt) { this.acceptAttempt = acceptAttempt; }
+    public void setReleasePending(boolean releasePending) { this.releasePending = releasePending; }
     public void setActiveFlag(Integer activeFlag) { this.activeFlag = activeFlag; }
 }

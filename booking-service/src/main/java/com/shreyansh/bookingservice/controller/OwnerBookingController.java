@@ -42,6 +42,15 @@ public class OwnerBookingController {
         return ownerBookingService.getBookings(authorization, status, page, size);
     }
 
+    @PatchMapping("/{id}/accept")
+    public OwnerBookingResponse acceptBooking(
+            @PathVariable Long id,
+            Authentication authentication,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+
+        return ownerBookingService.acceptBooking(authorization, authentication.getName(), id);
+    }
+
     @PatchMapping("/{id}/reject")
     public OwnerBookingResponse rejectBooking(
             @PathVariable Long id,

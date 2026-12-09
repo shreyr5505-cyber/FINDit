@@ -2,9 +2,11 @@ package com.shreyansh.bookingservice.controller;
 
 import com.shreyansh.bookingservice.TestTokens;
 import com.shreyansh.bookingservice.client.HostelClient;
+import com.shreyansh.bookingservice.client.RoomReservationClient;
 import com.shreyansh.bookingservice.client.HostelSummary;
 import com.shreyansh.bookingservice.entity.Booking;
 import com.shreyansh.bookingservice.entity.BookingStatus;
+import com.shreyansh.bookingservice.exception.HostelServiceUnavailableException;
 import com.shreyansh.bookingservice.repository.BookingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,11 @@ import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,6 +58,9 @@ class BookingCancellationIntegrationTest {
 
     @MockitoBean
     private HostelClient hostelClient;
+
+    @MockitoBean
+    private RoomReservationClient roomClient;
 
     @BeforeEach
     void cleanDatabase() {
@@ -98,6 +108,7 @@ class BookingCancellationIntegrationTest {
         assertEquals(BookingStatus.CANCELLED, saved.getStatus());
         assertNull(saved.getActiveFlag());
         verifyNoInteractions(hostelClient);
+        verifyNoInteractions(roomClient); // a PENDING booking holds no room
     }
 
     @Test
@@ -160,22 +171,71 @@ class BookingCancellationIntegrationTest {
     }
 
     @Test
-    void cancel_rejectedOrConfirmedBooking_returns409AndStaysUntouched() throws Exception {
+    void cancel_rejectedBooking_returns409AndStaysUntouched() throws Exception {
         Booking rejected = seed(STUDENT, 1, BookingStatus.REJECTED);
-        Booking confirmed = seed(STUDENT, 2, BookingStatus.CONFIRMED);
-        String token = bearer(STUDENT, "STUDENT");
 
-        cancel(token, rejected.getId()).andExpect(status().isConflict());
-        // Cancelling a CONFIRMED booking needs room release and is not supported in this stage.
-        cancel(token, confirmed.getId())
+        cancel(bearer(STUDENT, "STUDENT"), rejected.getId())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(
-                        "Only PENDING bookings can be cancelled (current status: CONFIRMED)."));
+                        "Only PENDING or CONFIRMED bookings can be cancelled (current status: REJECTED)."));
 
         assertEquals(BookingStatus.REJECTED, bookingRepository.findById(rejected.getId()).orElseThrow().getStatus());
-        Booking stillConfirmed = bookingRepository.findById(confirmed.getId()).orElseThrow();
-        assertEquals(BookingStatus.CONFIRMED, stillConfirmed.getStatus());
-        assertEquals(Booking.ACTIVE, stillConfirmed.getActiveFlag());
+        verifyNoInteractions(roomClient);
+    }
+
+    @Test
+    void cancel_confirmedBooking_cancelsAndReleasesTheRoomExactlyOnce() throws Exception {
+        Booking confirmed = seed(STUDENT, 1, BookingStatus.CONFIRMED);
+        confirmed.setAcceptAttempt(2);
+        bookingRepository.saveAndFlush(confirmed);
+        String token = bearer(STUDENT, "STUDENT");
+
+        cancel(token, confirmed.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        Booking saved = bookingRepository.findById(confirmed.getId()).orElseThrow();
+        assertEquals(BookingStatus.CANCELLED, saved.getStatus());
+        assertNull(saved.getActiveFlag());
+        assertEquals(false, saved.isReleasePending(), "the release was confirmed");
+        verify(roomClient, times(1)).release(1L, confirmed.getId(), 2);
+
+        // A repeat is refused and must not release a second time.
+        cancel(token, confirmed.getId()).andExpect(status().isConflict());
+        verify(roomClient, times(1)).release(any(), any(), any(Integer.class));
+    }
+
+    @Test
+    void cancel_confirmedBooking_whenTheReleaseFails_stillCancelsAndKeepsTheReleasePending() throws Exception {
+        Booking confirmed = seed(STUDENT, 1, BookingStatus.CONFIRMED);
+        doThrow(new HostelServiceUnavailableException("down"))
+                .when(roomClient).release(any(), any(), any(Integer.class));
+
+        cancel(bearer(STUDENT, "STUDENT"), confirmed.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        Booking saved = bookingRepository.findById(confirmed.getId()).orElseThrow();
+        assertEquals(BookingStatus.CANCELLED, saved.getStatus());
+        assertNull(saved.getActiveFlag());
+        assertTrue(saved.isReleasePending(), "recovery must retry the release");
+    }
+
+    @Test
+    void cancel_whileAnAcceptanceIsInProgress_returns409AndStaysUntouched() throws Exception {
+        Booking booking = seed(STUDENT, 1, BookingStatus.PENDING);
+        booking.setAcceptAttempt(1);
+        booking.setAcceptStartedAt(java.time.LocalDateTime.now());
+        bookingRepository.saveAndFlush(booking);
+
+        cancel(bearer(STUDENT, "STUDENT"), booking.getId())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Acceptance is being processed. Please try again shortly."));
+
+        Booking saved = bookingRepository.findById(booking.getId()).orElseThrow();
+        assertEquals(BookingStatus.PENDING, saved.getStatus());
+        assertEquals(Booking.ACTIVE, saved.getActiveFlag());
+        verifyNoInteractions(roomClient);
     }
 
     @Test

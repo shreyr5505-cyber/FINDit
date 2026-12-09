@@ -4,7 +4,6 @@ import com.shreyansh.hostelfinderbackend.entity.GenderPreference;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Data;
 
 import java.util.List;
@@ -45,10 +44,6 @@ public class HostelRequest {
     @NotNull(message = "Total rooms is required")
     @Positive(message = "Total rooms must be a positive number")
     private Integer totalRooms;
-
-    @NotNull(message = "Available rooms is required")
-    @PositiveOrZero(message = "Available rooms cannot be negative")
-    private Integer availableRooms;
 
 
 }

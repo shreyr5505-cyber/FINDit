@@ -11,7 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -32,6 +34,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     // transaction ends, so two concurrent transitions on one booking run one after the other
     // and the second one sees the first one's result.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Booking b where b.id = :id")
+    Optional<Booking> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id and b.studentEmail = :studentEmail")
     Optional<Booking> findByIdAndStudentEmailForUpdate(@Param("id") Long id,
                                                        @Param("studentEmail") String studentEmail);
@@ -40,4 +46,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.id = :id and b.hostelId in :hostelIds")
     Optional<Booking> findByIdAndHostelIdInForUpdate(@Param("id") Long id,
                                                      @Param("hostelIds") Collection<Long> hostelIds);
+
+    // Recovery: acceptances that started long ago and never finished, and cancellations whose
+    // room release still has to be confirmed.
+    @Query("select b.id from Booking b where b.status = com.shreyansh.bookingservice.entity.BookingStatus.PENDING "
+            + "and b.acceptStartedAt is not null and b.acceptStartedAt < :before")
+    List<Long> findStaleAcceptIds(@Param("before") LocalDateTime before);
+
+    @Query("select b.id from Booking b where b.releasePending = true")
+    List<Long> findPendingReleaseIds();
 }
