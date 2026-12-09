@@ -89,25 +89,31 @@ public class RoomReservationClient {
      */
     public void release(Long hostelId, Long bookingId, int attempt) {
         try {
-            post("release", hostelId, bookingId, attempt);
+            RoomResponse response = post("release", hostelId, bookingId, attempt);
+            String result = response == null ? null : response.result();
+
+            if ("RELEASED".equals(result)
+                    || "ALREADY_RELEASED".equals(result)
+                    || "FENCED".equals(result)) {
+                return;
+            }
+
+            throw new HostelServiceInvalidResponseException(
+                    "Hostel Service returned an invalid release response.");
         } catch (HttpClientErrorException e) {
-            if (e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
-                log.info("Hostel {} no longer exists; nothing to release for booking {}", hostelId, bookingId);
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
                 return;
             }
             throw new HostelServiceInvalidResponseException(
-                    "Hostel Service answered unexpected HTTP " + e.getStatusCode().value() + " to a room release");
-        } catch (HttpServerErrorException e) {
+                    "Hostel Service refused the room release.", e);
+        } catch (HttpServerErrorException | ResourceAccessException e) {
             throw new HostelServiceUnavailableException(
-                    "Hostel Service answered HTTP " + e.getStatusCode().value() + " to a room release");
-        } catch (ResourceAccessException e) {
-            log.warn("Hostel Service not reachable while releasing a room: {}", e.getClass().getSimpleName());
-            throw new HostelServiceUnavailableException("Hostel Service not reachable", e);
+                    "Hostel Service is unavailable.", e);
         } catch (RestClientException e) {
-            throw new HostelServiceInvalidResponseException("Room release response could not be read", e);
+            throw new HostelServiceInvalidResponseException(
+                    "Invalid response from Hostel Service.", e);
         }
     }
-
     private RoomResponse post(String action, Long hostelId, Long bookingId, int attempt) {
         return restClient.post()
                 .uri("/internal/hostels/{hostelId}/rooms/{action}", hostelId, action)
