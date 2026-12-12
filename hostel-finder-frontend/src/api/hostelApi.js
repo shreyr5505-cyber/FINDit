@@ -97,3 +97,73 @@ export function getApiErrorMessage(error) {
     }
     return 'Cannot reach the server. Check your connection and that the backend is running.';
 }
+
+// ── Hostel details and owner management ──────────────────────────────────────
+
+export function normalizeHostelDetail(raw) {
+    return {
+        ...normalizeHostel(raw),
+        description: raw.description ?? '',
+        contactName: raw.contactName ?? '',
+        contactPhone: raw.contactPhone ?? '',
+        contactEmail: raw.contactEmail ?? '',
+        ownerId: raw.ownerId ?? null,
+        ownerName: raw.ownerName ?? '',
+    };
+}
+
+export async function getHostelById(id, signal) {
+    const { data } = await apiClient.get(`/hostels/${id}`, { signal });
+    return normalizeHostelDetail(data);
+}
+
+export async function getMyHostels(signal) {
+    const { data } = await apiClient.get('/hostels/my', { signal });
+    return (Array.isArray(data) ? data : []).map(normalizeHostelDetail);
+}
+
+// Builds the exact request body the backend expects. availableRooms is deliberately not sent:
+// the backend works it out from totalRooms and the rooms held by confirmed bookings.
+export function toHostelPayload(values) {
+    return {
+        name: values.name.trim(),
+        description: values.description.trim(),
+        address: values.address.trim(),
+        city: values.city.trim(),
+        rentPerMonth: Number(values.rentPerMonth),
+        genderPreference: values.genderPreference,
+        amenities: parseAmenities(values.amenities),
+        contactName: values.contactName.trim(),
+        contactPhone: values.contactPhone.trim(),
+        contactEmail: values.contactEmail.trim(),
+        totalRooms: Number(values.totalRooms),
+    };
+}
+
+// "WiFi, Mess, WiFi" -> ['WiFi', 'Mess']  (the backend stores amenities as one comma-separated text)
+export function parseAmenities(text) {
+    const seen = new Set();
+    return String(text ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => {
+            const key = item.toLowerCase();
+            if (!item || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+}
+
+export async function createHostel(values) {
+    const { data } = await apiClient.post('/hostels', toHostelPayload(values));
+    return normalizeHostelDetail(data);
+}
+
+export async function updateHostel(id, values) {
+    const { data } = await apiClient.put(`/hostels/${id}`, toHostelPayload(values));
+    return normalizeHostelDetail(data);
+}
+
+export async function deleteHostel(id) {
+    await apiClient.delete(`/hostels/${id}`);
+}
