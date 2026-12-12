@@ -44,6 +44,10 @@ React frontend ──JWT──► Booking Service :8082 ──REST (no token)─
   side, keyed by that pair, so repeating a call never changes the room count twice.
 - **No races with an acceptance in progress.** While an acceptance waits for the Hostel Service,
   the booking is marked and cancel, reject and a second accept all return `409`.
+- **Browser access (CORS).** The React frontend calls this service directly. Only the origins in
+  `CORS_ALLOWED_ORIGINS` may do so, with `GET`, `POST`, `PATCH` and `OPTIONS`, and the `Authorization`
+  and `Content-Type` headers. Credentials (cookies) are not enabled. Pre-flight requests are answered
+  before authentication; real requests still need a valid token and the right role.
 - **Service-to-service security.** Calls to the Hostel Service's `/internal/**` endpoints carry a
   60-second token signed with `SERVICE_TOKEN_SECRET` (issuer `booking-service`, audience
   `hostel-service`, scope `rooms`, no user role). That secret is separate from `JWT_SECRET`: a
@@ -78,6 +82,7 @@ the repository.
 | `BOOKING_RECOVERY_INTERVAL` | no | `PT30S` | How often recovery runs (ISO-8601 duration) |
 | `BOOKING_RECOVERY_STALE_AFTER` | no | `PT60S` | How old an unfinished acceptance must be before recovery gives it up |
 | `HOSTEL_SERVICE_URL` | no | `http://localhost:8081` | Base URL of the Hostel Service |
+| `CORS_ALLOWED_ORIGINS` | no | `http://localhost:5173` | Browser origins allowed to call this service (comma-separated, no wildcard) |
 | `HOSTEL_SERVICE_CONNECT_TIMEOUT` | no | `2s` | Connection timeout for calls to the Hostel Service |
 | `HOSTEL_SERVICE_READ_TIMEOUT` | no | `5s` | Read timeout for calls to the Hostel Service |
 
