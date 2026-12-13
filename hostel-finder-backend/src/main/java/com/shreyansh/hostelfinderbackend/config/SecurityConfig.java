@@ -1,10 +1,13 @@
 package com.shreyansh.hostelfinderbackend.config;
 
 import com.shreyansh.hostelfinderbackend.security.JwtAuthFilter;
+import com.shreyansh.hostelfinderbackend.security.ServiceTokenFilter;
+import com.shreyansh.hostelfinderbackend.security.ServiceTokenVerifier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -17,6 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final ServiceTokenVerifier serviceTokenVerifier;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -26,6 +30,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
+                .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
 
                 .sessionManagement(session -> session
@@ -61,6 +66,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/hostels/*").hasRole("OWNER")
                         .requestMatchers(HttpMethod.DELETE, "/hostels/*").hasRole("OWNER")
 
+                        // Booking Service only: needs a valid service token, never a user token
+                        .requestMatchers("/internal/**").hasAuthority(ServiceTokenFilter.AUTHORITY)
                         // ADMIN-only endpoints
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
@@ -107,6 +114,10 @@ public class SecurityConfig {
                 .addFilterBefore(
                         jwtAuthFilter,
                         UsernamePasswordAuthenticationFilter.class
+                )
+                .addFilterAfter(
+                        new ServiceTokenFilter(serviceTokenVerifier),
+                        JwtAuthFilter.class
                 );
 
         return http.build();

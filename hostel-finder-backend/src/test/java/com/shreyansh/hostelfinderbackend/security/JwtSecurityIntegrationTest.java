@@ -1,5 +1,6 @@
 package com.shreyansh.hostelfinderbackend.security;
 
+import org.springframework.test.context.ActiveProfiles;
 import com.shreyansh.hostelfinderbackend.entity.Role;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.util.AssertionErrors.assertNotNull;
 
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Transactional
 class JwtSecurityIntegrationTest {

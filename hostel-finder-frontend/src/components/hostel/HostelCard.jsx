@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { GENDER_OPTIONS } from '../../api/hostelApi.js';
+import { genderLabel } from '../../utils/format.js';
 const MAX_AMENITIES = 4;
 
 const rentFormatter = new Intl.NumberFormat('en-IN', {
@@ -7,11 +7,6 @@ const rentFormatter = new Intl.NumberFormat('en-IN', {
     currency: 'INR',
     maximumFractionDigits: 0,
 });
-
-function formatLabel(value) {
-    const text = String(value).replace(/_/g, ' ').toLowerCase();
-    return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 function HostelCard({ hostel }) {
     const { id, name, address, city, rentPerMonth, genderPreference, amenities, availableRooms, totalRooms } =
@@ -31,8 +26,7 @@ function HostelCard({ hostel }) {
                 </h3>
                 {genderPreference && (
                     <span className="badge">
-            {GENDER_OPTIONS.find((option) => option.value === genderPreference)?.label ??
-                formatLabel(genderPreference)}
+            {genderLabel(genderPreference)}
           </span>
                 )}
             </div>

@@ -22,6 +22,13 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
     }
 
+    // ── 503 Service Unavailable (room operation rolled back, safe to retry) ───
+    @ExceptionHandler(RoomStateException.class)
+    public ResponseEntity<ErrorResponse> handleRoomState(RoomStateException ex) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
+                "The room operation could not be completed. Please retry.");
+    }
+
     // ── 400 Bad Request (business rule violations) ────────────────────────────
 
     @ExceptionHandler(BadRequestException.class)
