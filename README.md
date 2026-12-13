@@ -233,7 +233,7 @@ npm run build
 ## Known Limitations
 
 - The admin page only confirms admin access. There are no admin APIs yet for managing users or overseeing bookings.
-- Deleting a hostel is not yet blocked when students hold confirmed bookings there; the backend will refuse only once that check is added. The owner dashboard shows whatever the server answers.
+- Hostel deletion is blocked when active room reservations exist, protecting confirmed student bookings from being invalidated.
 - While the Hostel Service is unreachable during an acceptance, that booking cannot be cancelled or rejected until recovery clears it (it runs every 30 seconds by default and keeps retrying).
 - The Hostel Service returns 403 (not 401) when a token is missing or invalid; the frontend ends the session itself when the token's expiry has passed.
 
