@@ -31,6 +31,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui.html").permitAll()
+                        .requestMatchers("/swagger-ui/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/bookings").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/bookings/**").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.PATCH, "/bookings/*/cancel").hasRole("STUDENT")
